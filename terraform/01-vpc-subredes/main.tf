@@ -1,4 +1,4 @@
-# 1) VPC: tu red virtual aislada. Todo lo demas vive dentro de este rango CIDR.
+# 1) VPC: an isolated virtual network. Everything else lives inside this CIDR range.
 resource "aws_vpc" "main" {
   cidr_block           = var.vpc_cidr
   enable_dns_support   = true
@@ -7,7 +7,7 @@ resource "aws_vpc" "main" {
   tags = { Name = "lab-vpc" }
 }
 
-# 2) Subredes: porciones del CIDR de la VPC. Cada subred vive en UNA sola AZ.
+# 2) Subnets: slices of the VPC CIDR. Each subnet lives in a SINGLE Availability Zone.
 resource "aws_subnet" "public" {
   vpc_id                  = aws_vpc.main.id
   cidr_block              = var.public_subnet_cidr
@@ -25,14 +25,14 @@ resource "aws_subnet" "private" {
   tags = { Name = "lab-private-a" }
 }
 
-# 3) Internet Gateway: la "puerta" entre la VPC e internet.
+# 3) Internet Gateway: the "door" between the VPC and the internet.
 resource "aws_internet_gateway" "igw" {
   vpc_id = aws_vpc.main.id
 
   tags = { Name = "lab-igw" }
 }
 
-# 4) Route table publica: la ruta 0.0.0.0/0 -> IGW es lo que hace "publica" a una subred.
+# 4) Public route table: the 0.0.0.0/0 -> IGW route is what makes a subnet "public".
 resource "aws_route_table" "public" {
   vpc_id = aws_vpc.main.id
 
@@ -49,8 +49,8 @@ resource "aws_route_table_association" "public" {
   route_table_id = aws_route_table.public.id
 }
 
-# 5) Route table privada: solo tiene la ruta "local" implicita (trafico dentro de la VPC).
-#    En el ejercicio 2 le anadiremos un NAT Gateway para salida a internet.
+# 5) Private route table: it only has the implicit "local" route (traffic inside the VPC).
+#    Lab 02 adds a NAT Gateway for outbound internet access.
 resource "aws_route_table" "private" {
   vpc_id = aws_vpc.main.id
 

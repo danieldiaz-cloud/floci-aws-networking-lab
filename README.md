@@ -1,92 +1,92 @@
 # Floci AWS Networking Lab
 
-Serie de laboratorios prácticos para entender el **networking de AWS** (VPC, subredes, enrutamiento, acceso a internet y seguridad de red), construidos con **Terraform** sobre [Floci](https://hub.docker.com/r/floci/floci), un emulador local de AWS que corre en **Docker Compose**. Todo se ejecuta en local y sin costo.
+A series of hands-on labs to understand **AWS networking** (VPC, subnets, routing, internet access and network security), built with **Terraform** on top of [Floci](https://hub.docker.com/r/floci/floci), a local AWS emulator that runs on **Docker Compose**. Everything runs locally at no cost.
 
-El objetivo es documentar el proceso de aprendizaje: qué se construye en cada laboratorio, qué concepto de AWS ilustra y qué decisiones de diseño hay detrás.
+The goal is to document the learning process: what each lab builds, which AWS concept it illustrates and the design decisions behind it.
 
 ## Stack
 
-| Herramienta | Uso |
+| Tool | Purpose |
 |---|---|
-| Docker Compose | Levanta Floci (API de AWS en `:4566`) y su dashboard web (`:4500`) |
-| Terraform (AWS provider) | Define la infraestructura de red como código |
-| AWS CLI | Verificación de los recursos creados |
+| Docker Compose | Runs Floci (AWS API on `:4566`) and its web dashboard (`:4500`) |
+| Terraform (AWS provider) | Defines the network infrastructure as code |
+| AWS CLI | Verifies the resources that were created |
 
-## Laboratorios
+## Labs
 
-| # | Laboratorio | Conceptos | Estado |
+| # | Lab | Concepts | Status |
 |---|---|---|---|
-| 01 | [VPC y subredes](terraform/01-vpc-subredes) | CIDR, subredes públicas y privadas, Internet Gateway, route tables | Completado |
-| 02 | NAT Gateway | Salida a internet desde una subred privada | Pendiente |
-| 03 | Security Groups y Network ACLs | Filtrado *stateful* frente a *stateless* | Pendiente |
-| 04 | VPC Peering y VPC Endpoints | Conectividad entre VPCs y acceso privado a servicios | Pendiente |
+| 01 | [VPC and subnets](terraform/01-vpc-subnets) | CIDR, public and private subnets, Internet Gateway, route tables | Done |
+| 02 | NAT Gateway | Outbound internet access from a private subnet | Planned |
+| 03 | Security Groups and Network ACLs | Stateful vs. stateless filtering | Planned |
+| 04 | VPC Peering and VPC Endpoints | Connectivity between VPCs and private access to services | Planned |
 
-### Laboratorio 01: VPC y subredes
+### Lab 01: VPC and subnets
 
-Una VPC con una subred pública y una privada, un Internet Gateway y una route table por subred.
+A VPC with one public and one private subnet, an Internet Gateway and one route table per subnet.
 
 ```
 VPC 10.0.0.0/16
-├── Subred pública  10.0.1.0/24 ── route table pública ──► 0.0.0.0/0 → Internet Gateway
-└── Subred privada  10.0.2.0/24 ── route table privada ──► solo ruta local
+├── Public subnet   10.0.1.0/24 ── public route table  ──► 0.0.0.0/0 → Internet Gateway
+└── Private subnet  10.0.2.0/24 ── private route table ──► local route only
 ```
 
-Ideas principales que cubre:
+Key ideas covered:
 
-- **Qué hace pública a una subred.** No es una propiedad de la subred: es una route table con una ruta `0.0.0.0/0` hacia un Internet Gateway. `map_public_ip_on_launch` solo decide si las instancias reciben IP pública.
-- **Dimensionado con CIDR.** Una `/16` ofrece 65.536 direcciones y una `/24`, 256. AWS reserva 5 por subred, de modo que quedan 251 utilizables.
-- **Ámbito de las subredes.** Cada subred pertenece a una única Availability Zone.
-- **Ruta local.** Toda route table incluye la ruta implícita `local`, que permite la comunicación dentro de la VPC.
+- **What makes a subnet public.** It is not a property of the subnet itself: it is a route table with a `0.0.0.0/0` route to an Internet Gateway. `map_public_ip_on_launch` only decides whether instances receive a public IP.
+- **Sizing with CIDR.** A `/16` provides 65,536 addresses and a `/24` provides 256. AWS reserves 5 per subnet, leaving 251 usable.
+- **Subnet scope.** Each subnet lives in a single Availability Zone.
+- **Local route.** Every route table includes the implicit `local` route, which enables communication inside the VPC.
 
-Más detalle sobre direccionamiento en [docs/ips-y-cidr.md](docs/ips-y-cidr.md).
+More on addressing in [docs/ip-addressing-and-cidr.md](docs/ip-addressing-and-cidr.md).
 
-## Estructura del repositorio
+## Repository structure
 
 ```
 .
 ├── docker-compose.yml        # Floci + dashboard
 ├── docs/
-│   └── ips-y-cidr.md         # notas sobre CIDR y planificación de IPs
+│   └── ip-addressing-and-cidr.md   # notes on CIDR and IP planning
 └── terraform/
-    └── 01-vpc-subredes/      # providers, variables, main y outputs
+    └── 01-vpc-subnets/       # providers, variables, main and outputs
 ```
 
-## Ejecución
+## Running it
 
-Requisitos: Docker, Terraform 1.5 o superior y, opcionalmente, AWS CLI v2.
+Requirements: Docker, Terraform 1.5 or later and, optionally, AWS CLI v2.
 
-Levantar el entorno:
+Start the environment:
 
 ```powershell
 docker compose up -d
 ```
 
-| Servicio | URL |
+| Service | URL |
 |---|---|
-| API de AWS (Floci) | http://localhost:4566 |
+| AWS API (Floci) | http://localhost:4566 |
 | Dashboard | http://localhost:4500 |
 
-Desplegar un laboratorio, por ejemplo el 01:
+Deploy a lab, for example lab 01:
 
 ```powershell
-cd terraform/01-vpc-subredes
+cd terraform/01-vpc-subnets
 terraform init
 terraform apply
 ```
 
-Consultar los recursos con la CLI:
+Inspect the resources with the CLI:
 
 ```powershell
 aws --endpoint-url http://localhost:4566 ec2 describe-route-tables --output table
 ```
 
-Para destruir la infraestructura se usa `terraform destroy`, y `docker compose down` baja los contenedores.
+Use `terraform destroy` to tear down the infrastructure and `docker compose down` to stop the containers.
 
-## Notas técnicas
+## Technical notes
 
-- **Endpoint.** El puerto `4566` es la API de AWS; el `4500` es solo la interfaz web. Terraform y la CLI apuntan al `4566`.
-- **Provider contra Floci.** `providers.tf` redirige los endpoints de EC2 y STS a Floci y desactiva las validaciones que consultarían AWS real (`skip_credentials_validation`, `skip_requesting_account_id`, entre otras).
-- **Credenciales.** Son ficticias (`test`/`test`) y solo tienen efecto contra el emulador.
-- **Persistencia.** Floci guarda su estado en `./data`, que queda fuera del repositorio junto con el estado de Terraform (ver `.gitignore`).
-- **Alcance del emulador.** Floci implementa la API de AWS, no el plano de datos: las rutas y reglas se crean y se pueden consultar, pero no se enrutan paquetes reales. Sirve para practicar el modelo y la infraestructura como código, no para probar conectividad.
-- **Solución de problemas habitual.** Un `404` o "invalid XML received" indica que se está usando el puerto 4500 en lugar del 4566. Si Docker no responde, normalmente es que Docker Desktop no está iniciado.
+- **Endpoint.** Port `4566` is the AWS API; `4500` is only the web UI. Terraform and the CLI target `4566`.
+- **Provider against Floci.** `providers.tf` redirects the EC2 and STS endpoints to Floci and disables the checks that would query real AWS (`skip_credentials_validation`, `skip_requesting_account_id`, among others).
+- **Credentials.** They are dummy values (`test`/`test`) and only work against the emulator.
+- **Persistence.** Floci stores its state in `./data`, which is excluded from the repository along with Terraform state (see `.gitignore`).
+- **Emulator scope.** Floci implements the AWS API, not the data plane: routes and rules can be created and queried, but no real packets are routed. It is useful for practicing the model and infrastructure as code, not for testing connectivity.
+- **Common issues.** A `404` or "invalid XML received" means port 4500 is being used instead of 4566. If Docker does not respond, Docker Desktop is usually not running.

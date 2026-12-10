@@ -9,13 +9,13 @@ terraform {
   }
 }
 
-# Apuntamos el provider de AWS a Floci (API en el puerto 4566; el 4500 es solo el dashboard).
+# Point the AWS provider at Floci (API on port 4566; 4500 is only the dashboard).
 provider "aws" {
   region     = var.region
   access_key = "test"
   secret_key = "test"
 
-  # Floci no es AWS real: desactivamos validaciones que consultan servicios reales.
+  # Floci is not real AWS: disable the checks that query real services.
   skip_credentials_validation = true
   skip_metadata_api_check     = true
   skip_requesting_account_id  = true
