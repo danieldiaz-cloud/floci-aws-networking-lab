@@ -1,93 +1,92 @@
 # Floci AWS Networking Lab
 
-Laboratorio para practicar **networking en AWS** (VPC, subredes, route tables, Internet Gateway, Security Groups) sin coste, usando [Floci](https://hub.docker.com/r/floci/floci) como emulador local de AWS, **Docker Compose** para levantarlo e **Infraestructura como Codigo con Terraform** para desplegar la red.
+Serie de laboratorios prácticos para entender el **networking de AWS** (VPC, subredes, enrutamiento, acceso a internet y seguridad de red), construidos con **Terraform** sobre [Floci](https://hub.docker.com/r/floci/floci), un emulador local de AWS que corre en **Docker Compose**. Todo se ejecuta en local y sin costo.
 
-> Floci emula la **API** de AWS (crear, consultar y asociar recursos). No enruta paquetes reales, asi que sirve para aprender el modelo y la configuracion, no para probar conectividad de red.
+El objetivo es documentar el proceso de aprendizaje: qué se construye en cada laboratorio, qué concepto de AWS ilustra y qué decisiones de diseño hay detrás.
 
-## Contenido
+## Stack
 
-| Ruta | Descripcion |
-|------|-------------|
-| `docker-compose.yml` | Floci (API en `:4566`) y su dashboard web (`:4500`) |
-| `terraform/01-vpc-subredes/` | VPC, subred publica y privada, Internet Gateway y route tables |
-| `docs/ips-y-cidr.md` | Notas sobre CIDR, rangos privados y planificacion de IPs |
+| Herramienta | Uso |
+|---|---|
+| Docker Compose | Levanta Floci (API de AWS en `:4566`) y su dashboard web (`:4500`) |
+| Terraform (AWS provider) | Define la infraestructura de red como código |
+| AWS CLI | Verificación de los recursos creados |
 
-## Requisitos
+## Laboratorios
 
-- Docker Desktop (o Docker Engine con Compose v2)
-- [Terraform](https://developer.hashicorp.com/terraform/install) >= 1.5
-- [AWS CLI v2](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html) (opcional, para inspeccionar)
+| # | Laboratorio | Conceptos | Estado |
+|---|---|---|---|
+| 01 | [VPC y subredes](terraform/01-vpc-subredes) | CIDR, subredes públicas y privadas, Internet Gateway, route tables | Completado |
+| 02 | NAT Gateway | Salida a internet desde una subred privada | Pendiente |
+| 03 | Security Groups y Network ACLs | Filtrado *stateful* frente a *stateless* | Pendiente |
+| 04 | VPC Peering y VPC Endpoints | Conectividad entre VPCs y acceso privado a servicios | Pendiente |
 
-## Puesta en marcha
+### Laboratorio 01: VPC y subredes
+
+Una VPC con una subred pública y una privada, un Internet Gateway y una route table por subred.
+
+```
+VPC 10.0.0.0/16
+├── Subred pública  10.0.1.0/24 ── route table pública ──► 0.0.0.0/0 → Internet Gateway
+└── Subred privada  10.0.2.0/24 ── route table privada ──► solo ruta local
+```
+
+Ideas principales que cubre:
+
+- **Qué hace pública a una subred.** No es una propiedad de la subred: es una route table con una ruta `0.0.0.0/0` hacia un Internet Gateway. `map_public_ip_on_launch` solo decide si las instancias reciben IP pública.
+- **Dimensionado con CIDR.** Una `/16` ofrece 65.536 direcciones y una `/24`, 256. AWS reserva 5 por subred, de modo que quedan 251 utilizables.
+- **Ámbito de las subredes.** Cada subred pertenece a una única Availability Zone.
+- **Ruta local.** Toda route table incluye la ruta implícita `local`, que permite la comunicación dentro de la VPC.
+
+Más detalle sobre direccionamiento en [docs/ips-y-cidr.md](docs/ips-y-cidr.md).
+
+## Estructura del repositorio
+
+```
+.
+├── docker-compose.yml        # Floci + dashboard
+├── docs/
+│   └── ips-y-cidr.md         # notas sobre CIDR y planificación de IPs
+└── terraform/
+    └── 01-vpc-subredes/      # providers, variables, main y outputs
+```
+
+## Ejecución
+
+Requisitos: Docker, Terraform 1.5 o superior y, opcionalmente, AWS CLI v2.
+
+Levantar el entorno:
 
 ```powershell
-git clone https://github.com/<TU-USUARIO>/floci-aws-networking-lab.git
-cd floci-aws-networking-lab
 docker compose up -d
 ```
 
 | Servicio | URL |
-|----------|-----|
+|---|---|
 | API de AWS (Floci) | http://localhost:4566 |
 | Dashboard | http://localhost:4500 |
 
-Atencion: el puerto **4500 es solo la interfaz web**. Terraform y la AWS CLI deben apuntar al **4566**.
-
-Comprobar que la API responde:
-
-```powershell
-$env:AWS_ACCESS_KEY_ID='test'; $env:AWS_SECRET_ACCESS_KEY='test'; $env:AWS_DEFAULT_REGION='us-east-1'
-aws --endpoint-url http://localhost:4566 sts get-caller-identity
-```
-
-## Desplegar el ejercicio 1
+Desplegar un laboratorio, por ejemplo el 01:
 
 ```powershell
 cd terraform/01-vpc-subredes
 terraform init
-terraform plan
 terraform apply
 ```
 
-Se crean 8 recursos: 1 VPC (`10.0.0.0/16`), 2 subredes, 1 Internet Gateway, 2 route tables y 2 asociaciones.
-
-Verificar las rutas:
+Consultar los recursos con la CLI:
 
 ```powershell
-aws --endpoint-url http://localhost:4566 ec2 describe-route-tables `
-  --query "RouteTables[].{Name:Tags[?Key=='Name']|[0].Value,Rutas:Routes[].[DestinationCidrBlock,GatewayId]}" `
-  --output json
+aws --endpoint-url http://localhost:4566 ec2 describe-route-tables --output table
 ```
 
-Resultado esperado: la route table `lab-public-rt` tiene una ruta `0.0.0.0/0` hacia el Internet Gateway; la privada solo tiene la ruta `local`. **Esa ruta es lo que hace "publica" a una subred.**
+Para destruir la infraestructura se usa `terraform destroy`, y `docker compose down` baja los contenedores.
 
-## Operacion
+## Notas técnicas
 
-| Tarea | Comando |
-|-------|---------|
-| Ver logs de Floci | `docker compose logs -f floci` |
-| Parar sin perder datos | `docker compose stop` |
-| Volver a arrancar | `docker compose start` |
-| Destruir la infraestructura | `terraform destroy` (en la carpeta del ejercicio) |
-| Bajar los contenedores | `docker compose down` |
-| Reiniciar Floci de cero | `docker compose down` y borrar la carpeta `data/` |
-
-El estado de Floci se guarda en `./data` (persistente) y **no se versiona**. El estado de Terraform (`terraform.tfstate`) tampoco.
-
-## Solucion de problemas
-
-- **`404 Not Found` / "invalid XML received"**: estas usando el puerto 4500. Usa `http://localhost:4566`.
-- **`failed to connect to the docker API`**: Docker Desktop esta apagado; inicialo y repite.
-- **Terraform intenta validar credenciales o consultar AWS real**: revisa `providers.tf`; los `skip_*` y los `endpoints` deben apuntar a Floci.
-- **Puerto ocupado (4566 o 4500)**: cambia el puerto de la izquierda en `docker-compose.yml`, por ejemplo `"4567:4566"`, y ajusta `floci_endpoint`.
-
-## Seguridad
-
-Las credenciales `test`/`test` son ficticias y solo funcionan contra Floci. No uses credenciales reales de AWS en este laboratorio.
-
-## Hoja de ruta
-
-- [x] Ejercicio 1: VPC, subredes, IGW y route tables
-- [ ] Ejercicio 2: NAT Gateway y salida a internet desde la subred privada
-- [ ] Ejercicio 3: Security Groups frente a Network ACLs
-- [ ] Ejercicio 4: VPC Peering y VPC Endpoints
+- **Endpoint.** El puerto `4566` es la API de AWS; el `4500` es solo la interfaz web. Terraform y la CLI apuntan al `4566`.
+- **Provider contra Floci.** `providers.tf` redirige los endpoints de EC2 y STS a Floci y desactiva las validaciones que consultarían AWS real (`skip_credentials_validation`, `skip_requesting_account_id`, entre otras).
+- **Credenciales.** Son ficticias (`test`/`test`) y solo tienen efecto contra el emulador.
+- **Persistencia.** Floci guarda su estado en `./data`, que queda fuera del repositorio junto con el estado de Terraform (ver `.gitignore`).
+- **Alcance del emulador.** Floci implementa la API de AWS, no el plano de datos: las rutas y reglas se crean y se pueden consultar, pero no se enrutan paquetes reales. Sirve para practicar el modelo y la infraestructura como código, no para probar conectividad.
+- **Solución de problemas habitual.** Un `404` o "invalid XML received" indica que se está usando el puerto 4500 en lugar del 4566. Si Docker no responde, normalmente es que Docker Desktop no está iniciado.
