@@ -1,0 +1,40 @@
+services:
+  # Emulador local de AWS. La API queda en http://localhost:4566
+  floci:
+    image: floci/floci:latest
+    container_name: floci
+    ports:
+      - "4566:4566"
+    environment:
+      FLOCI_STORAGE_MODE: persistent
+      FLOCI_STORAGE_PERSISTENT_PATH: /app/data
+    volumes:
+      # Floci lanza contenedores auxiliares (Lambda, RDS, ECS...) a traves del socket de Docker
+      - /var/run/docker.sock:/var/run/docker.sock
+      # Estado persistente: esta carpeta NO se sube a git (ver .gitignore)
+      - ./data:/app/data
+    user: root
+    restart: unless-stopped
+
+  # Dashboard web. Se abre en http://localhost:4500
+  floci-ui:
+    image: floci/floci-ui:0.9.0
+    container_name: floci-ui
+    depends_on:
+      - floci
+    ports:
+      - "4500:4500"
+    environment:
+      PORT: "4500"
+      FLOCI_CLOUD: aws
+      FLOCI_HOSTNAME: floci
+      FLOCI_ENDPOINT: http://floci:4566
+      FLOCI_INFO_URL: http://floci:4566/_floci/info
+      AWS_ENDPOINT_URL: http://floci:4566
+      AWS_DEFAULT_REGION: us-east-1
+      AWS_REGION: us-east-1
+      # Credenciales ficticias: Floci no valida credenciales reales
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_SESSION_TOKEN: test
+    restart: unless-stopped

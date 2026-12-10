@@ -1,0 +1,16 @@
+# Estado interno de Floci (cientos de .json/.wal generados en ejecucion)
+data/
+
+# Terraform: estado local y cache de providers
+**/.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+*.tfvars
+!example.tfvars
+
+# Editor / SO
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
